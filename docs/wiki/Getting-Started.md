@@ -54,9 +54,20 @@ With Nix, install a release on any supported Linux system:
 nix profile install github:swayward-wm/swayward/swayward-vVERSION
 ```
 
-On NixOS, you can also consume `github:swayward-wm/swayward/swayward-vVERSION`
-as a flake input, or `github:swayward-wm/swayward?ref=release/26.10` to follow
-a line's fixes.
+On NixOS, consume `github:swayward-wm/swayward/swayward-vVERSION` as a flake
+input (or `github:swayward-wm/swayward?ref=release/26.10` to follow a line's
+fixes), and follow your system's `nixpkgs` so swayward links against the same
+`glibc` as the host's `/run/opengl-driver` Mesa drivers:
+
+```nix
+inputs.swayward = {
+  url = "github:swayward-wm/swayward/swayward-vVERSION";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+```
+
+Without `follows`, a host on a newer `glibc` than swayward's `flake.lock` can
+fail to open the GPU render node (`MESA-LOADER: version 'GLIBC_2.xx' not found`).
 The flake exports the `swayward` and `swayward-debug` packages, an overlay, and
 a development shell.
 

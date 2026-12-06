@@ -28,7 +28,19 @@ def main() -> int:
         print("usage: contrib/check-rustfmt-fragments [--write]", file=sys.stderr)
         return 2
     files = included_files()
-    command = ["rustfmt", "+nightly", "--edition", "2021"]
+    # Prefer rustup's +nightly proxy when rustfmt supports it, falling back to
+    # plain rustfmt (e.g. Nix devShell where rustfmt is wrapped as nightly).
+    probe = subprocess.run(
+        ["rustfmt", "+nightly", "--check", "/dev/null"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    command = (
+        ["rustfmt", "+nightly", "--edition", "2021"]
+        if probe.returncode == 0
+        else ["rustfmt", "--edition", "2021"]
+    )
     if not sys.argv[1:]:
         command.append("--check")
     return subprocess.run([*command, *files], cwd=ROOT, check=False).returncode
