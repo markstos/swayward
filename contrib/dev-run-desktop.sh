@@ -87,11 +87,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# --- wallpaper: the same image your session-wallpaper service uses ---------
-WALLPAPER=""
-if [ -x "$HOME/.local/bin/wallpaper" ]; then
-	WALLPAPER=$("$HOME/.local/bin/wallpaper" current 2>/dev/null) || WALLPAPER=""
-fi
+# --- wallpaper: use $WALLPAPER if set, else match the host's running swaybg --
+WALLPAPER=${WALLPAPER:-}
 if [ -z "$WALLPAPER" ]; then
 	# Fall back to whatever swaybg the host is running right now.
 	WALLPAPER=$(pgrep -a swaybg | grep -oE -- '-i [^ ]+' | head -1 | cut -d' ' -f2)

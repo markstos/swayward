@@ -17,7 +17,7 @@
 # would pass for this one's, so the sweep refuses an <out-dir> holding *.toml
 # or status.json; --reuse deletes them (and the old logs) first.
 # One sweep runs per host at a time: the sweep holds an flock on
-# $ORACLE_SWEEP_LOCK (default ~/hacking/swayward-wm/scratch/oracle-sweep.lock)
+# $ORACLE_SWEEP_LOCK (default ${XDG_RUNTIME_DIR:-/tmp}/swayward-oracle-sweep.lock)
 # and records its pid, swayward sha and start time there. A second sweep
 # exits 2 naming the holder; a record left by a sweep that died without
 # clearing it (no flock held) is reclaimed with a message.
@@ -32,7 +32,7 @@ BIN=$SW/target/release/swayward
 RUN=$OR/contrib/sway-ipc-run
 RSHARDS=${RSHARDS:-2}
 DSHARDS=${DSHARDS:-2}
-LOCK=${ORACLE_SWEEP_LOCK:-$HOME/hacking/swayward-wm/scratch/oracle-sweep.lock}
+LOCK=${ORACLE_SWEEP_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/swayward-oracle-sweep.lock}
 
 [ -x "$BIN" ] || { echo "oracle-sweep: missing $BIN"; exit 2; }
 HEAD=$(git -C "$SW" rev-parse HEAD)

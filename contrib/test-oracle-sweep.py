@@ -11,8 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SWEEP = ROOT / "contrib" / "oracle-sweep"
 DIFF = ROOT / "contrib" / "oracle-sweep-diff"
-# Scratch output stays beside the repo, never in /tmp (AGENTS.md).
-SCRATCH = ROOT.parent / "scratch"
+# Keep scratch output under the repo cache, away from /tmp.
+SCRATCH = ROOT / ".cache"
 
 # FAKE_MODE: ok writes a matching row and exits 0; mismatch writes a
 # mismatching row and exits 1, as sway-ipc-run does; die writes nothing and

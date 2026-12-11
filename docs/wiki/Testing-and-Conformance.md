@@ -298,9 +298,6 @@ or a harness issue.
 - **Visual tests.** `swayward-visual-tests` is a GTK app that renders
   hard-coded scenes with the real layout and rendering code and mock windows.
   A person inspects them. CI only builds it.
-- **Decoration captures.** `contrib/capture-decoration-matrix` renders
-  titlebars and borders in a headless session, with square and rounded corners
-  side by side, for review by eye.
 - **Window-opening snapshots.** `tests::window_opening` compares the configure
   sequence for each window-rule combination against the `insta` snapshots in
   `src/tests/snapshots/`.
