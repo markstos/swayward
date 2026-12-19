@@ -12,7 +12,8 @@ See [`docs/FORK-BASE.md`](https://github.com/swayward-wm/swayward/blob/main/docs
 - Every release line has a branch, `release/<YY.MM>` (the first is
   `release/26.10`). It is protected: no force-push, no deletion. Releases are
   tagged there (`swayward-v<version>`). The branch follows `main` until the
-  line's first release candidate, then takes only the fixes described in
+  line's first release candidate or until `main` rebases onto a newer niri
+  base, whichever comes first, then takes only the fixes described in
   [Release lifecycle](#release-lifecycle). Users, packagers and Nix inputs
   follow a tag or a `release/*` branch, never `main`. Once tagged, a release branch keeps its
   own commits and is never rewritten; `main` may still rewrite its own commits
@@ -148,8 +149,10 @@ and the second line of `swayward --version` name the exact niri base (see
    regenerated, the oracle pin stays at the rc's commit, and the notes name
    the rc tag as the measurement.
 
-Until rc1, `release/YY.MM` follows `main`. At rc1 it stops following `main`.
-Until `YY.MM.0`, the line accepts blocker fixes only:
+Until rc1 (or until `main` rebases onto a newer niri base), `release/YY.MM`
+follows `main`. Once either happens, it stops following `main`. If `main`
+rebases first, the line continues its remaining betas and rc1 from
+`release/YY.MM`. From rc1 until `YY.MM.0`, the line accepts blocker fixes only:
 
 - crashes;
 - data loss;
@@ -213,12 +216,12 @@ features. Any other feature waits for the next niri-based line.
 
 ### What main carries
 
-Once rebased, `main` carries the next niri base. After the next niri tag,
-`main` starts the next line: optional betas, then rcs, then `.0`. The current
-line's rc1 comes before that merging-rebase lands on `main`: if niri tags
-earlier, the rebase is prepared but waits, unpushed, until rc1 is tagged. Between
-niri releases, work on `main` reaches the current line only through a
-reviewed feature release; otherwise it waits for the next line.
+Once rebased, `main` carries the next niri base and starts the next line:
+optional betas, then rcs, then `.0`. `main` does not wait for the current
+line's rc1 before landing a merging-rebase; if `main` moves to a newer niri
+base first, the current line continues on `release/YY.MM`. Between niri
+releases, work on `main` reaches the current line only through a reviewed
+feature release; otherwise it waits for the next line.
 
 ### Supported lines
 
