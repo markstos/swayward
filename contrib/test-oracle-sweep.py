@@ -78,6 +78,7 @@ class OracleSweepTest(unittest.TestCase):
         # A private lock, so the tests neither block on nor disturb a real sweep.
         self.lock = tmp / "oracle-sweep.lock"
         self.env = {**os.environ, "ORACLE_SWEEP_LOCK": str(self.lock),
+                    "ORACLE_SWEEP_SKIP_PREFLIGHT": "1",
                     "FAKE_RELEASE": str(tmp / "release")}
 
     def tearDown(self):

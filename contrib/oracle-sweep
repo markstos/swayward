@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Full oracle sweep (random, i3-derived, state, events) of one swayward commit.
 #
 # Usage: contrib/oracle-sweep [--reuse] <oracle-worktree> <out-dir> [swayward-checkout]
@@ -35,6 +35,20 @@ DSHARDS=${DSHARDS:-2}
 LOCK=${ORACLE_SWEEP_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/swayward-oracle-sweep.lock}
 
 [ -x "$BIN" ] || { echo "oracle-sweep: missing $BIN"; exit 2; }
+if [ "${ORACLE_SWEEP_SKIP_PREFLIGHT:-0}" != 1 ]; then
+    for tool in foot pkg-config wayland-scanner cc; do
+        command -v "$tool" >/dev/null 2>&1 || {
+            echo "oracle-sweep: missing $tool (run via 'nix run <oracle>#oracle-sweep' or inside the oracle dev shell)"
+            exit 2
+        }
+    done
+    for pkg in wayland-protocols wayland-client; do
+        pkg-config --exists "$pkg" 2>/dev/null || {
+            echo "oracle-sweep: pkg-config cannot find $pkg (run via 'nix run <oracle>#oracle-sweep' or inside the oracle dev shell)"
+            exit 2
+        }
+    done
+fi
 HEAD=$(git -C "$SW" rev-parse HEAD)
 mkdir -p "$(dirname "$LOCK")"
 # The lock comes before the dirty checks: a running sweep dirties pins.toml.
