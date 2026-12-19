@@ -1140,8 +1140,7 @@ impl Swayward {
         let fullscreen_above_top = self
             .layout
             .monitor_for_output(output)
-            .filter(|mon| mon.render_above_top_layer())
-            .and_then(|mon| mon.active_workspace_ref().active_window());
+            .and_then(|mon| mon.fullscreen_window_above_top_layer());
         let current = fullscreen_above_top.is_some_and(|mapped| {
             mapped.rules().variable_refresh_rate
                 == Some(swayward_config::window_rule::VrrRule::FullscreenOnly)

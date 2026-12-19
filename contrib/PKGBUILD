@@ -78,14 +78,22 @@ optdepends=(
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/swayward-v$_tagver.tar.gz")
 sha256sums=('SKIP')
 
+_srcdir() {
+  if [ -d "$pkgname-swayward-v$_tagver" ]; then
+    printf '%s\n' "$pkgname-swayward-v$_tagver"
+  else
+    printf '%s\n' "$pkgname-$pkgver"
+  fi
+}
+
 prepare() {
-  cd "$pkgname-$pkgver"
+  cd "$(_srcdir)"
   export RUSTUP_TOOLCHAIN=stable
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-  cd "$pkgname-$pkgver"
+  cd "$(_srcdir)"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
   # The tag tarball has no .git, so name the tag it was cut from: the string
@@ -100,7 +108,7 @@ build() {
 }
 
 check() {
-  cd "$pkgname-$pkgver"
+  cd "$(_srcdir)"
   export RUSTUP_TOOLCHAIN=stable
   export SWAYWARD_BUILD_COMMIT="swayward-v$_tagver"
   # The i3 conformance suite needs Perl modules that are not build
@@ -155,7 +163,7 @@ check() {
 }
 
 package() {
-  cd "$pkgname-$pkgver"
+  cd "$(_srcdir)"
 
   install -Dm755 target/release/swayward "$pkgdir/usr/bin/swayward"
   install -Dm755 target/release/swaywardmsg "$pkgdir/usr/bin/swaywardmsg"

@@ -107,6 +107,10 @@ impl FromStr for Key {
     type Err = miette::Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if s.contains('\0') {
+            return Err(miette!("invalid key with a null byte: {s:?}"));
+        }
+
         let mut modifiers = Modifiers::empty();
 
         let mut split = s.split('+');
@@ -207,7 +211,16 @@ impl FromStr for Key {
         } else if key.eq_ignore_ascii_case("TabletStylusButton3") {
             Trigger::TabletStylusButton3
         } else {
+            let mut key = key;
+            let with_xf86;
             let mut keysym = keysym_from_name(key, KEYSYM_CASE_INSENSITIVE);
+            if keysym.raw() == KEY_NoSymbol {
+                // Retry with an XF86 prefix (needed for xdg-desktop-portal-gnome GlobalShortcuts,
+                // which sends non-XF86-prefixed names such as AudioMute or ScreenSaver).
+                with_xf86 = format!("XF86{key}");
+                key = &with_xf86;
+                keysym = keysym_from_name(key, KEYSYM_CASE_INSENSITIVE);
+            }
             // The keyboard event handling code can receive either
             // XF86ScreenSaver or XF86Screensaver, because there is no
             // case mapping defined between these keysyms. If we just

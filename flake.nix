@@ -96,24 +96,23 @@
             which
           ];
 
-          buildInputs =
-            [
-              cairo
-              dbus
-              libGL
-              libdisplay-info
-              libinput
-              seatd
-              libxkbcommon
-              libgbm
-              pango
-              python3
-              wayland
-            ]
-            ++ lib.optional (withDbus || withScreencastSupport || withSystemd) dbus
-            ++ lib.optional withScreencastSupport pipewire
-            # Also includes libudev
-            ++ lib.optional withSystemd systemd;
+          buildInputs = [
+            cairo
+            dbus
+            libGL
+            libdisplay-info
+            libinput
+            seatd
+            libxkbcommon
+            libgbm
+            pango
+            python3
+            wayland
+          ]
+          ++ lib.optional (withDbus || withScreencastSupport || withSystemd) dbus
+          ++ lib.optional withScreencastSupport pipewire
+          # Also includes libudev
+          ++ lib.optional withSystemd systemd;
 
           buildFeatures =
             lib.optional withDbus "dbus"
@@ -305,7 +304,7 @@
         let
           pkgs = nixpkgsFor.${system};
           rustfmt' = pkgs.rustfmt.override { asNightly = true; };
-          msrvRust = (pkgs.extend rust-overlay.overlays.default).rust-bin.stable."1.87.0".minimal;
+          msrvRust = (pkgs.extend rust-overlay.overlays.default).rust-bin.stable."1.88.0".minimal;
           inherit (self.packages.${system}) swayward;
           commonNativeBuildInputs = [
             pkgs.rustPlatform.bindgenHook

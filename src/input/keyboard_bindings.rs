@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use super::*;
 
 /// One keyboard event as seen through each xkb view that bindings can match against.
@@ -31,12 +33,20 @@ pub(super) struct BindingContext<'a> {
     pub inhibited: bool,
 }
 
+fn is_protocol_release_bind(bind: &Bind) -> bool {
+    matches!(
+        bind.action,
+        Action::XxHotkeyRelease(_) | Action::GlobalShortcutDeactivateAction(_)
+    )
+}
+
 /// Check whether the key should be intercepted and mark intercepted
 /// pressed keys as `suppressed`, thus preventing `releases` corresponding
 /// to them from being delivered.
 pub(super) fn should_intercept_key<'a>(
     suppressed_keys: &mut HashSet<Keycode>,
     held_release_bind: &mut Option<Bind>,
+    pending_protocol_release_binds: &mut HashMap<Keycode, Bind>,
     bindings: impl IntoIterator<Item = &'a Bind> + Clone,
     event: KeyEventContext<'_>,
     pressed: bool,
@@ -45,11 +55,18 @@ pub(super) fn should_intercept_key<'a>(
 ) -> FilterResult<Option<Bind>> {
     let KeyEventContext {
         key_code,
-        modified,
         raw,
         raw_modifiers,
         ..
     } = event;
+
+    if !pressed {
+        if let Some(bind) = pending_protocol_release_binds.remove(&key_code) {
+            suppressed_keys.remove(&key_code);
+            return FilterResult::Intercept(Some(bind));
+        }
+    }
+
     let bindings = bindings.into_iter().collect::<Vec<_>>();
     let release_bind = pressed
         .then(|| {
@@ -60,16 +77,18 @@ pub(super) fn should_intercept_key<'a>(
             )
         })
         .flatten();
-    if held_release_bind.as_ref() != release_bind.as_ref()
-        || (!pressed
-            && held_release_bind.as_ref().is_some_and(|bind| {
-                bind.key.trigger == Trigger::Keycode(key_code.raw())
-                    || trigger_matches_keysym(bind.key.trigger, modified, policy.mod_key)
-                    || raw.is_some_and(|raw| {
-                        trigger_matches_keysym(bind.key.trigger, raw, policy.mod_key)
-                    })
-            }))
-    {
+
+    let mut protocol_release_armed = false;
+    let release_bind = match release_bind {
+        Some(bind) if is_protocol_release_bind(&bind) => {
+            pending_protocol_release_binds.insert(key_code, bind);
+            protocol_release_armed = true;
+            None
+        }
+        other => other,
+    };
+
+    if held_release_bind.as_ref() != release_bind.as_ref() {
         if !pressed {
             suppressed_keys.remove(&key_code);
             return FilterResult::Intercept(held_release_bind.take());
@@ -135,7 +154,10 @@ pub(super) fn should_intercept_key<'a>(
         }
         (_, false) if suppressed_keys.remove(&key_code) => FilterResult::Intercept(None),
         (_, false) => FilterResult::Forward,
-        (None, true) if held_release_bind.is_some() => FilterResult::Intercept(None),
+        (None, true) if held_release_bind.is_some() || protocol_release_armed => {
+            suppressed_keys.insert(key_code);
+            FilterResult::Intercept(None)
+        }
         (None, true) => FilterResult::Forward,
     }
 }
@@ -624,6 +646,16 @@ pub(super) fn allowed_when_locked(action: &Action) -> bool {
 }
 
 pub(super) fn allowed_during_screenshot(action: &Action) -> bool {
+    if let Action::SwayCommand(cmd) = action {
+        let trimmed = cmd.trim_start();
+        return trimmed
+            .get(..5)
+            .is_some_and(|p| p.eq_ignore_ascii_case("exec "))
+            || trimmed
+                .get(..12)
+                .is_some_and(|p| p.eq_ignore_ascii_case("exec_always "));
+    }
+
     matches!(
         action,
         Action::Quit(_)

@@ -78,33 +78,46 @@ impl<W: LayoutElement> FloatingLayout<W> {
             let focused = all_focused || Some(tile.window().id()) == active.as_ref();
             let focus_ring = focus_ring && focused;
 
-            if let Some(rect) = self.titlebar_rect(tile, tile_pos, tile.animated_tile_size().w) {
-                let titlebar = Titlebar {
-                    target: tile.window().id().clone(),
-                    rect,
-                    ipc_rect: Rectangle::default(),
-                    title: tile.window().title(),
-                    marks: tile.window().marks(),
-                    state: if tile.window().is_urgent() {
-                        TitlebarState::Urgent
-                    } else if focused && workspace_focused {
-                        TitlebarState::Focused
-                    } else if focused {
-                        TitlebarState::FocusedInactive
-                    } else {
-                        TitlebarState::Unfocused
-                    },
-                    visible: true,
-                };
-                let radius = tile.window().geometry_corner_radius();
-                if let Some(element) = entry.titlebar.render(
-                    ctx.renderer,
-                    &titlebar,
-                    self.scale,
-                    &self.options.layout.titlebar,
-                    (f64::from(radius.top_left), f64::from(radius.top_right)),
-                ) {
-                    push(element.into());
+            let block_out_from = tile.window().rules().block_out_from;
+            if !ctx.target.should_hide(block_out_from) {
+                if let Some(rect) = self.titlebar_rect(tile, tile_pos, tile.animated_tile_size().w)
+                {
+                    let block_out = ctx.target.should_block_out(block_out_from);
+                    let titlebar = Titlebar {
+                        target: tile.window().id().clone(),
+                        rect,
+                        ipc_rect: Rectangle::default(),
+                        title: if block_out {
+                            String::new()
+                        } else {
+                            tile.window().title()
+                        },
+                        marks: if block_out {
+                            Vec::new()
+                        } else {
+                            tile.window().marks()
+                        },
+                        state: if tile.window().is_urgent() {
+                            TitlebarState::Urgent
+                        } else if focused && workspace_focused {
+                            TitlebarState::Focused
+                        } else if focused {
+                            TitlebarState::FocusedInactive
+                        } else {
+                            TitlebarState::Unfocused
+                        },
+                        visible: true,
+                    };
+                    let radius = tile.window().geometry_corner_radius();
+                    if let Some(element) = entry.titlebar.render(
+                        ctx.renderer,
+                        &titlebar,
+                        self.scale,
+                        &self.options.layout.titlebar,
+                        (f64::from(radius.top_left), f64::from(radius.top_right)),
+                    ) {
+                        push(element.into());
+                    }
                 }
             }
 

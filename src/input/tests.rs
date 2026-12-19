@@ -200,10 +200,12 @@ fn release_bindings_fire_only_when_the_chord_is_released() {
     };
     let mut suppressed_keys = HashSet::new();
     let mut held_release_bind = None;
+    let mut pending_protocol_release_binds = std::collections::HashMap::new();
 
     let press = should_intercept_key(
         &mut suppressed_keys,
         &mut held_release_bind,
+        &mut pending_protocol_release_binds,
         &bindings.0,
         KeyEventContext {
             input_device: "*",
@@ -230,6 +232,7 @@ fn release_bindings_fire_only_when_the_chord_is_released() {
     let release = should_intercept_key(
         &mut suppressed_keys,
         &mut held_release_bind,
+        &mut pending_protocol_release_binds,
         &bindings.0,
         KeyEventContext {
             input_device: "*",
@@ -307,6 +310,7 @@ fn bindings_suppress_keys() {
     let comp_mod = ModKey::Super;
     let mut suppressed_keys = HashSet::new();
     let held_release_bind = RefCell::new(None);
+    let pending_protocol_release_binds = RefCell::new(std::collections::HashMap::new());
 
     let screenshot_ui = ScreenshotUi::new(Clock::default(), Default::default());
     let disable_power_key_handling = false;
@@ -320,6 +324,7 @@ fn bindings_suppress_keys() {
         should_intercept_key(
             suppr,
             &mut held_release_bind.borrow_mut(),
+            &mut pending_protocol_release_binds.borrow_mut(),
             &bindings.0,
             KeyEventContext {
                 input_device: "*",
@@ -347,6 +352,7 @@ fn bindings_suppress_keys() {
         should_intercept_key(
             suppr,
             &mut held_release_bind.borrow_mut(),
+            &mut pending_protocol_release_binds.borrow_mut(),
             &bindings.0,
             KeyEventContext {
                 input_device: "*",

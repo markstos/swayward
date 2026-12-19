@@ -56,9 +56,7 @@ fn init_process() {
         .with_ansi_sanitization(false)
         .init();
 
-    if env::var_os("NOTIFY_SOCKET").is_some() {
-        IS_SYSTEMD_SERVICE.store(true, Ordering::Relaxed);
-
+    if IS_SYSTEMD_SERVICE.load(Ordering::Relaxed) {
         #[cfg(not(feature = "systemd"))]
         warn!(
             "running as a systemd service, but systemd support is compiled out. \
@@ -185,6 +183,12 @@ fn publish_environment(state: &mut State) {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Must be set before the spawnserver early-return so the spawnserver creates
+    // transient systemd scopes for spawned apps.
+    if env::var_os("NOTIFY_SOCKET").is_some() {
+        IS_SYSTEMD_SERVICE.store(true, Ordering::Relaxed);
+    }
+
     if std::env::args_os()
         .next()
         .is_some_and(|a| a == "swayward-spawnserver")
@@ -199,6 +203,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     let headless_outputs = headless_output_count(env::var_os("WLR_HEADLESS_OUTPUTS").as_deref())?;
+
+    // Get NOTIFY_FD early, remove it from environment, and mark it CLOEXEC before spawning
+    // any children or the spawnserver so they do not inherit the readiness pipe.
+    let notify_fd = match take_notify_fd() {
+        Ok(fd) => fd,
+        Err(err) => {
+            warn!("error reading NOTIFY_FD: {err:?}");
+            None
+        }
+    };
 
     configure_session_environment(cli.session);
 
@@ -304,9 +318,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         };
 
         // Send ready notification to the NOTIFY_FD file descriptor.
-        if let Err(err) = notify_fd() {
-            warn!("error notifying fd: {err:?}");
+        if let Some(mut notif) = notify_fd {
+            if let Err(err) = notif.write_all(b"READY=1\n") {
+                warn!("error notifying fd: {err:?}");
+            }
         }
+    } else {
+        drop(notify_fd);
     }
 
     // GET_VERSION reports the config a client can re-read. Set it from the
@@ -450,16 +468,17 @@ fn config_path(cli_path: Option<PathBuf>) -> ConfigPath {
     }
 }
 
-fn notify_fd() -> anyhow::Result<()> {
-    let fd = match env::var("NOTIFY_FD") {
+fn take_notify_fd() -> anyhow::Result<Option<File>> {
+    let fd: i32 = match env::var("NOTIFY_FD") {
         Ok(notify_fd) => notify_fd.parse()?,
-        Err(env::VarError::NotPresent) => return Ok(()),
+        Err(env::VarError::NotPresent) => return Ok(None),
         Err(err) => return Err(err.into()),
     };
     env::remove_var("NOTIFY_FD");
-    let mut notif = unsafe { File::from_raw_fd(fd) };
-    notif.write_all(b"READY=1\n")?;
-    Ok(())
+    anyhow::ensure!(fd >= 0, "NOTIFY_FD must be non-negative, got {fd}");
+    let file = unsafe { File::from_raw_fd(fd) };
+    swayward::utils::spawning::set_cloexec(&file)?;
+    Ok(Some(file))
 }
 
 // The wayland-server crate has set_default_max_buffer_size() under a libwayland_1_23 feature, but

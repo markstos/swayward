@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Rust 1.87 or newer.
+- Rust 1.88 or newer.
 - The build dependencies your distribution ships for a wlroots-style
   compositor.
 
@@ -25,7 +25,7 @@ sudo apt install curl gcc clang libudev-dev libgbm-dev libxkbcommon-dev \
     libxcb-xkb-dev x11-xkb-utils
 ```
 
-Debian and Ubuntu do not package a new enough Rust; install Rust 1.87 or newer
+Debian and Ubuntu do not package a new enough Rust; install Rust 1.88 or newer
 with [rustup](https://rustup.rs).
 
 ## Build and test

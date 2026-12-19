@@ -448,6 +448,9 @@ pub struct Swayward {
     /// Scancodes of the keys to suppress.
     pub suppressed_keys: HashSet<Keycode>,
     pub held_release_bind: Option<Bind>,
+    /// Per-keycode release binds for protocol-driven hotkeys (xx-hotkey-v1, GlobalShortcuts),
+    /// which must not be cancelled when another key is pressed.
+    pub pending_protocol_release_binds: HashMap<Keycode, Bind>,
     /// Button codes of the mouse buttons to suppress.
     pub suppressed_buttons: HashSet<u32>,
     pub held_release_buttons: HashMap<(String, u32), Bind>,
@@ -1146,8 +1149,14 @@ impl Swayward {
         let screencopy_state =
             ScreencopyManagerState::new::<State, _>(&display_handle, client_is_unrestricted);
         let image_capture_source_state = ImageCaptureSourceState::new();
-        let output_capture_source_state = OutputCaptureSourceState::new::<State>(&display_handle);
-        let image_copy_capture_state = ImageCopyCaptureState::new::<State>(&display_handle);
+        let output_capture_source_state = OutputCaptureSourceState::new_with_filter::<State, _>(
+            &display_handle,
+            client_is_unrestricted,
+        );
+        let image_copy_capture_state = ImageCopyCaptureState::new_with_filter::<State, _>(
+            &display_handle,
+            client_is_unrestricted,
+        );
         let viewporter_state = ViewporterState::new::<State>(&display_handle);
         let background_effect_state = BackgroundEffectState::new::<State>(&display_handle);
         let xdg_foreign_state = XdgForeignState::new::<State>(&display_handle);
@@ -1419,6 +1428,7 @@ impl Swayward {
             popup_grab: None,
             suppressed_keys: HashSet::new(),
             held_release_bind: None,
+            pending_protocol_release_binds: HashMap::new(),
             suppressed_buttons: HashSet::new(),
             held_release_buttons: HashMap::new(),
             bind_cooldown_timers: HashMap::new(),
@@ -1887,6 +1897,10 @@ impl State {
         if let Some(bind) = self.swayward.held_release_bind.take() {
             self.do_action(bind.action, bind.allow_when_locked);
         }
+        let protocol_releases = std::mem::take(&mut self.swayward.pending_protocol_release_binds);
+        for (_, bind) in protocol_releases {
+            self.do_action(bind.action, bind.allow_when_locked);
+        }
         let release_buttons = std::mem::take(&mut self.swayward.held_release_buttons);
         for (_, bind) in release_buttons {
             self.do_action(bind.action, bind.allow_when_locked);
@@ -2132,6 +2146,8 @@ impl State {
             cursor_sessions.append(&mut self.swayward.image_copy_cursor_sessions);
         }
         self.swayward.image_copy_cursor_sessions = cursor_sessions;
+        // Don't leak dead sessions (they take memory and smithay scans them every time).
+        self.swayward.image_copy_capture_state.cleanup();
     }
 }
 

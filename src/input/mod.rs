@@ -669,6 +669,7 @@ impl State {
                     should_intercept_key(
                         &mut this.swayward.suppressed_keys,
                         &mut this.swayward.held_release_bind,
+                        &mut this.swayward.pending_protocol_release_binds,
                         bindings,
                         KeyEventContext {
                             input_device: &input_device,

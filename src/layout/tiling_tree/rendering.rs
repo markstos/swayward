@@ -314,10 +314,10 @@ impl<W: LayoutElement> TilingTree<W> {
         for decoration_layer in Self::DECORATION_LAYERS {
             match decoration_layer {
                 DecorationLayer::UncoveredTopBorders => {
-                    self.render_uncovered_top_borders(&geometries, focus_ring, push)
+                    self.render_uncovered_top_borders(ctx.target, &geometries, focus_ring, push)
                 }
                 DecorationLayer::Titlebars => {
-                    self.render_titlebars(ctx.renderer, &geometries, focus_ring, push)
+                    self.render_titlebars(ctx.renderer, ctx.target, &geometries, focus_ring, push)
                 }
                 DecorationLayer::Tiles => {
                     self.render_tiles(ctx.r(), &geometries, xray_pos, focus_ring, layer, push)
@@ -328,12 +328,16 @@ impl<W: LayoutElement> TilingTree<W> {
 
     fn render_uncovered_top_borders<R: NiriRenderer>(
         &self,
+        target: crate::render_helpers::RenderTarget,
         geometries: &geometry::Geometry<W::Id>,
         focus_ring: bool,
         push: &mut dyn FnMut(TilingTreeRenderElement<R>),
     ) {
         for (id, parts) in &geometries.uncovered_top_borders {
             let Some(tile) = self.tile(*id) else { continue };
+            if target.should_hide(tile.window().rules().block_out_from) {
+                continue;
+            }
             for (index, rect) in parts.iter().copied().enumerate() {
                 if let Some(element) = self.titlebars.render_uncovered_top_border(
                     *id,
@@ -352,6 +356,7 @@ impl<W: LayoutElement> TilingTree<W> {
     fn render_titlebars<R: NiriRenderer>(
         &self,
         renderer: &mut R,
+        target: crate::render_helpers::RenderTarget,
         geometries: &geometry::Geometry<W::Id>,
         focus_ring: bool,
         push: &mut dyn FnMut(TilingTreeRenderElement<R>),
@@ -361,6 +366,16 @@ impl<W: LayoutElement> TilingTree<W> {
             // else is its own leaf.
             let leaf = geometries.titlebar_leaves.get(id).copied().unwrap_or(*id);
             let mut titlebar = titlebar.clone();
+            if let Some(tile) = self.tile(leaf) {
+                let block_out_from = tile.window().rules().block_out_from;
+                if target.should_hide(block_out_from) {
+                    continue;
+                }
+                if target.should_block_out(block_out_from) {
+                    titlebar.title.clear();
+                    titlebar.marks.clear();
+                }
+            }
             titlebar.state = self.titlebar_state(*id, focus_ring);
             if !titlebar.visible {
                 continue;

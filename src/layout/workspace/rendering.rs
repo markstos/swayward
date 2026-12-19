@@ -63,6 +63,12 @@ impl<W: LayoutElement> Workspace<W> {
         self.tiling.render_above_top_layer()
     }
 
+    pub fn fullscreen_window_above_top_layer(&self) -> Option<&W> {
+        self.render_above_top_layer()
+            .then(|| self.tiling.active_window())
+            .flatten()
+    }
+
     pub fn is_floating_visible(&self) -> bool {
         // If focus is on a fullscreen tiled window, hide the floating windows.
         matches!(

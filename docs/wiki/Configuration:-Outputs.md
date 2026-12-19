@@ -223,7 +223,7 @@ output "HDMI-A-1" {
 
 ### `drm-lease`
 
-<sup>Since: next release</sup>
+<sup>Since: unreleased niri</sup>
 
 Force this output to be offered for [DRM leasing](https://wayland.app/protocols/drm-lease-v1) instead of being used as a regular monitor.
 

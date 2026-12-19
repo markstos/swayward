@@ -3796,10 +3796,11 @@ SINGULAR: dict[str, frozenset[str]] = {
         "default-column-width", "default-floating-border",
         "default-orientation", "draw-uncovered-top-border",
         "floating-maximum-size", "floating-minimum-size", "focus-ring",
-        "focus-wrapping", "gaps", "hide-edge-borders", "insert-hint",
-        "outer-gaps", "preset-column-widths", "preset-window-heights",
-        "shadow", "smart-borders", "smart-gaps", "struts", "tab-indicator",
-        "titlebar", "workspace-layout",
+        "focus-wrapping", "fullscreen-backdrop-color", "gaps",
+        "hide-edge-borders", "insert-hint", "outer-gaps",
+        "preset-column-widths", "preset-window-heights", "shadow",
+        "smart-borders", "smart-gaps", "struts", "tab-indicator", "titlebar",
+        "workspace-layout",
     }),
     "outer-gaps": frozenset({"bottom", "left", "right", "top"}),
     # appearance/titlebar.rs TitlebarPart, TitlebarColorsPart
@@ -3827,10 +3828,11 @@ SINGULAR: dict[str, frozenset[str]] = {
         "clip-to-geometry", "default-column-display", "default-column-width",
         "default-floating-position", "default-window-height",
         "draw-border-with-background", "focus-ring", "geometry-corner-radius",
-        "max-height", "max-width", "min-height", "min-width", "on-xdg-activate",
-        "opacity", "open-floating", "open-focused", "open-fullscreen",
-        "open-maximized", "open-maximized-to-edges", "open-on-output",
-        "open-on-workspace", "open-on-workspace-number", "popups",
+        "grab-mouse-when-focused", "max-height", "max-width", "min-height",
+        "min-width", "offscreen-fps", "on-xdg-activate", "opacity",
+        "open-floating", "open-focused", "open-fullscreen", "open-maximized",
+        "open-maximized-to-edges", "open-on-workspace",
+        "open-on-workspace-number", "pinch-sensitivity", "popups",
         "scroll-factor", "shadow", "sway-border", "sway-border-width",
         "sway-floating-border", "sway-floating-border-width", "tab-indicator",
         "tiled-state", "variable-refresh-rate",
@@ -3838,16 +3840,16 @@ SINGULAR: dict[str, frozenset[str]] = {
     # layer_rule.rs LayerRule
     "layer-rule": frozenset({
         "baba-is-float", "background-effect", "block-out-from",
-        "geometry-corner-radius", "opacity", "place-within-backdrop", "popups",
-        "shadow",
+        "focus-on-type-in-overview", "geometry-corner-radius", "opacity",
+        "place-within-backdrop", "popups", "shadow",
     }),
     # workspace.rs Workspace
     "workspace": frozenset({"layout", "open-on-output", "sway-output-assignment"}),
     # output.rs Output
     "output": frozenset({
-        "backdrop-color", "background-color", "focus-at-startup", "hot-corners",
-        "layout", "max-bpc", "mode", "modeline", "off", "position", "scale",
-        "transform", "variable-refresh-rate",
+        "backdrop-color", "background-color", "drm-lease", "focus-at-startup",
+        "hot-corners", "layout", "max-bpc", "mode", "modeline", "off",
+        "position", "scale", "transform", "variable-refresh-rate",
     }),
     # misc.rs ClipboardPart, CursorPart, XwaylandSatellitePart
     "clipboard": frozenset({"disable-primary"}),
@@ -3998,7 +4000,12 @@ BLUR_NOTE = (
 
 
 def quote(value: str) -> str:
-    return json.dumps(value, ensure_ascii=False)
+    # KDL v1 (knuffel) requires braced \u{XXXX} escapes rather than JSON's \uXXXX.
+    return re.sub(
+        r"(?<!\\)((?:\\\\)*)\\u([0-9a-fA-F]{4})",
+        r"\1\\u{\2}",
+        json.dumps(value, ensure_ascii=False),
+    )
 
 
 def kdl_float(value: float) -> str:

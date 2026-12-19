@@ -11,6 +11,14 @@ impl<W: LayoutElement> Monitor<W> {
         ws.render_above_top_layer()
     }
 
+    pub fn fullscreen_window_above_top_layer(&self) -> Option<&W> {
+        if self.workspace_switch.is_some() || self.overview_progress.is_some() {
+            return None;
+        }
+
+        self.workspaces[self.active_workspace_idx].fullscreen_window_above_top_layer()
+    }
+
     pub fn render_insert_hint_between_workspaces<R: NiriRenderer>(
         &self,
         renderer: &mut R,

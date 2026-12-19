@@ -107,7 +107,7 @@ nix profile install github:swayward-wm/swayward/swayward-vVERSION
 The flake provides `swayward`, `swayward-debug`, `swayward-swaymsg-shim`, and a
 dev shell (`nix flake check` runs the tests that work in the Nix sandbox).
 Without Nix, see
-[Build swayward](docs/BUILDING.md) (needs Rust 1.87+ and standard Wayland
+[Build swayward](docs/BUILDING.md) (needs Rust 1.88+ and standard Wayland
 compositor build dependencies).
 
 ## First run

@@ -141,6 +141,19 @@ impl Swayward {
                 self.cursor_manager
                     .set_cursor_image(CursorImageStatus::default_named());
                 self.cancel_mru();
+                // Cancel any active pointer/touch/tablet grabs when locking the session.
+                self.event_loop.insert_idle(|state| {
+                    let time = InputTime::now();
+                    if let Some(pointer) = state.swayward.seat.get_pointer() {
+                        pointer.unset_grab(state, SERIAL_COUNTER.next_serial(), time);
+                    }
+                    if let Some(touch) = state.swayward.seat.get_touch() {
+                        touch.unset_grab(state);
+                    }
+                    for tool in state.swayward.seat.tablet_seat().get_tools().into_values() {
+                        tool.unset_grab(state, SERIAL_COUNTER.next_serial(), time);
+                    }
+                });
 
                 if self.output_state.is_empty() {
                     // There are no outputs, lock the session right away.
