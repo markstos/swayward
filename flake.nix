@@ -288,16 +288,53 @@
       nixpkgsFor = forAllSystems (system: nixpkgs.legacyPackages.${system});
     in
     {
-      checks = forAllSystems (system: {
-        # The debug build runs the sandbox-safe tests (see checkFlags); release
-        # `swayward` stays in `packages` so CI flake checks don't spend 40+ min
-        # on a full release build on every push. Point the shim check at
-        # `swayward-debug` for the same reason.
-        inherit (self.packages.${system}) swayward-debug;
-        swayward-swaymsg-shim = nixpkgsFor.${system}.callPackage swayward-swaymsg-shim-package {
-          swayward = self.packages.${system}.swayward-debug;
-        };
-      });
+      checks = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgsFor.${system};
+
+          portalBackends = [
+            "xdg-desktop-portal-gnome"
+            "xdg-desktop-portal-gtk"
+          ];
+          evaluated = nixpkgs.lib.nixosSystem {
+            system = system;
+            modules = [
+              self.nixosModules.default
+              {
+                programs.swayward.enable = true;
+                system.stateVersion = "26.05";
+              }
+            ];
+          };
+          installedPortals = map (pkg: pkg.pname or pkg.name) evaluated.config.xdg.portal.extraPortals;
+          missingPortals = lib.filter (name: !(builtins.elem name installedPortals)) portalBackends;
+        in
+        {
+          # The debug build runs the sandbox-safe tests (see checkFlags); release
+          # `swayward` stays in `packages` so CI flake checks don't spend 40+ min
+          # on a full release build on every push. Point the shim check at
+          # `swayward-debug` for the same reason.
+          inherit (self.packages.${system}) swayward-debug;
+          swayward-swaymsg-shim = pkgs.callPackage swayward-swaymsg-shim-package {
+            swayward = self.packages.${system}.swayward-debug;
+          };
+
+          # Evaluation-only: nothing to build, but a dropped backend fails
+          # `nix flake check` here instead of leaving screenshots, screencasts
+          # and file choosers without a portal implementation on a user's system.
+          nixos-module-portals = pkgs.runCommand "swayward-nixos-module-portals" { } (
+            assert lib.assertMsg (missingPortals == [ ]) ''
+              programs.swayward does not install ${lib.concatStringsSep ", " missingPortals} in
+              xdg.portal.extraPortals. Keep that option a plain list: a lib.mkDefault
+              list is discarded when another module sets it at normal priority.
+            '';
+            ''
+              touch $out
+            ''
+          );
+        }
+      );
 
       devShells = forAllSystems (
         system:
@@ -453,7 +490,7 @@
               # Portal backends named by resources/swayward-portals.conf.
               xdg.portal = {
                 enable = lib.mkDefault true;
-                extraPortals = lib.mkDefault [
+                extraPortals = [
                   pkgs.xdg-desktop-portal-gnome
                   pkgs.xdg-desktop-portal-gtk
                 ];
