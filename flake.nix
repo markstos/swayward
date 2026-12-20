@@ -410,5 +410,64 @@
         swayward = final.callPackage swayward-package { };
         swayward-swaymsg-shim = final.callPackage swayward-swaymsg-shim-package { };
       };
+
+      nixosModules = rec {
+        swayward =
+          {
+            config,
+            lib,
+            pkgs,
+            ...
+          }:
+          let
+            cfg = config.programs.swayward;
+            system = pkgs.stdenv.hostPlatform.system;
+          in
+          {
+            options.programs.swayward = {
+              enable = lib.mkEnableOption "swayward, an i3/sway-compatible Wayland compositor";
+
+              package = lib.mkOption {
+                type = lib.types.package;
+                default = self.packages.${system}.swayward;
+                defaultText = lib.literalExpression "swayward.packages.\${pkgs.stdenv.hostPlatform.system}.swayward";
+                description = "The swayward package to install.";
+              };
+
+              swaymsgShim = lib.mkEnableOption "the `swaymsg` compatibility symlink to `swaywardmsg`";
+            };
+
+            config = lib.mkIf cfg.enable {
+              environment.systemPackages = [
+                cfg.package
+              ]
+              ++ lib.optional cfg.swaymsgShim (
+                pkgs.callPackage swayward-swaymsg-shim-package {
+                  swayward = cfg.package;
+                }
+              );
+
+              services.displayManager.sessionPackages = [ cfg.package ];
+              systemd.packages = [ cfg.package ];
+
+              # Portal backends named by resources/swayward-portals.conf.
+              xdg.portal = {
+                enable = lib.mkDefault true;
+                extraPortals = lib.mkDefault [
+                  pkgs.xdg-desktop-portal-gnome
+                  pkgs.xdg-desktop-portal-gtk
+                ];
+                configPackages = [ cfg.package ];
+              };
+
+              security.polkit.enable = lib.mkDefault true;
+              hardware.graphics.enable = lib.mkDefault true;
+              programs.dconf.enable = lib.mkDefault true;
+              services.gnome.gnome-keyring.enable = lib.mkDefault true;
+            };
+          };
+
+        default = swayward;
+      };
     };
 }
