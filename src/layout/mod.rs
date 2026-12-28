@@ -6017,11 +6017,11 @@ fn evacuate_workspace<W: LayoutElement>(
             || monitor.workspaces[idx].focus_seq() > monitor.active_workspace_ref().focus_seq()
     });
     if let Some(idx) = recent {
-        let seq = monitor.workspaces[idx].focus_seq();
+        let rank = monitor.workspaces[idx].focus_rank();
         monitor.activate_evacuated_workspace(idx);
         if !removed_active {
             // Evacuation does not focus it: later evacuees compare against its old rank.
-            monitor.workspaces[idx].set_focus_seq(seq);
+            monitor.workspaces[idx].restore_focus_rank(rank);
         }
     }
     monitor.reap_empty_workspaces();
