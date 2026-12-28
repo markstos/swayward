@@ -669,6 +669,53 @@ fn clipped_window_follows_the_border_inner_arc() {
     );
 }
 
+#[test]
+// Don't round corners when there are no gaps
+fn tiled_windows_have_square_corners_without_workspace_gaps() {
+    let configured = TEST_RADIUS;
+    let rules = || ResolvedWindowRules {
+        geometry_corner_radius: Some(configured),
+        clip_to_geometry: Some(true),
+        ..Default::default()
+    };
+    let new_tile = |t: &TilingTree<TestWindow>, id: usize| {
+        Tile::new(
+            TestWindow::with_rules(id, rules()),
+            t.view_size(),
+            1.,
+            t.clock().clone(),
+            Rc::new(Options::default()),
+        )
+    };
+
+    // A single tiled window fills the output with no gaps to the edge.
+    let mut t = tree_without_gaps_to_edge((1200., 800.), 0.);
+    let id = t.add_tile(new_tile(&t, 1), InsertTarget::Focused);
+    t.update_render_elements(true, crate::layout::RenderLayer::Normal);
+    assert_eq!(
+        t.tile(id).unwrap().geometry_corner_radius(),
+        swayward_config::CornerRadius::default()
+    );
+    assert_eq!(
+        t.tile(id).unwrap().window_clip_radius_for_test(),
+        swayward_config::CornerRadius::default()
+    );
+    assert_eq!(
+        t.tile(id).unwrap().window().geometry_corner_radius(),
+        configured
+    );
+
+    // Tab strips also suppress their titlebar corners.
+    let mut t = tree_without_gaps_to_edge((1200., 800.), 0.);
+    let tab = t.add_tile(new_tile(&t, 1), InsertTarget::Focused);
+    t.set_layout(t.root, Layout::Tabbed);
+    let geometry = t.compute_geometry();
+    assert_eq!(
+        geometry.titlebar_corners.get(&tab),
+        Some(&DecoratedCorners::NONE)
+    );
+}
+
 /// The focus-ring colour each leaf draws after a render update.
 fn ring_colors(t: &mut TilingTree<TestWindow>) -> HashMap<NodeId, Color32F> {
     t.update_render_elements(true, crate::layout::RenderLayer::Normal);

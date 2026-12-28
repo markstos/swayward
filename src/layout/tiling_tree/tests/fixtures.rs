@@ -49,6 +49,15 @@ pub(super) fn tree_with_options(
     gaps: f64,
     update: impl FnOnce(&mut Options),
 ) -> TilingTree<TestWindow> {
+    tree_with_options_and_gaps_to_edge(size, gaps, true, update)
+}
+
+pub(super) fn tree_with_options_and_gaps_to_edge(
+    size: (f64, f64),
+    gaps: f64,
+    gaps_to_edge: bool,
+    update: impl FnOnce(&mut Options),
+) -> TilingTree<TestWindow> {
     let mut options = Options::default();
     options.layout.gaps = gaps;
     options.layout.border.off = false;
@@ -57,7 +66,7 @@ pub(super) fn tree_with_options(
     TilingTree::new(
         size,
         Rectangle::from_size(size),
-        false,
+        gaps_to_edge,
         1.,
         Clock::with_time(Duration::ZERO),
         Rc::new(options),
@@ -66,6 +75,11 @@ pub(super) fn tree_with_options(
 
 pub(super) fn tree(size: (f64, f64), gaps: f64) -> TilingTree<TestWindow> {
     tree_with_options(size, gaps, |_| {})
+}
+
+/// A tree with no gaps to the workspace edges
+pub(super) fn tree_without_gaps_to_edge(size: (f64, f64), gaps: f64) -> TilingTree<TestWindow> {
+    tree_with_options_and_gaps_to_edge(size, gaps, false, |_| {})
 }
 
 pub(super) fn tile(id: usize, size: Size<f64, Logical>) -> Tile<TestWindow> {

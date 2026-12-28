@@ -48,6 +48,17 @@ struct AssignContext<'a, W: LayoutElement> {
     floating_group_root: Option<NodeId>,
 }
 
+impl<W: LayoutElement> AssignContext<'_, W> {
+    /// tiled windows have square corners when the workspace has no gaps around them.
+    fn tiled_corners(&self, id: NodeId, corners: DecoratedCorners) -> DecoratedCorners {
+        if self.gaps_to_edge || self.floating_group_root == Some(id) {
+            corners
+        } else {
+            DecoratedCorners::NONE
+        }
+    }
+}
+
 struct Assignment {
     id: NodeId,
     rect: Rectangle<f64, Logical>,
@@ -331,6 +342,7 @@ fn assign_leaf<W: LayoutElement>(
         ipc_origin,
         ..
     } = assignment;
+    let decorated_corners = context.tiled_corners(id, decorated_corners);
     let titlebar_height = context.titlebar_height;
     let fullscreen = context.fullscreen;
     let edges = border_edges(context, id, rect);
@@ -710,12 +722,14 @@ fn assign_linear_split<W: LayoutElement>(
 
 fn assign_strip<W: LayoutElement>(
     context: &AssignContext<'_, W>,
+    id: NodeId,
     layout: Layout,
     children: &[NodeId],
     rect: Rectangle<f64, Logical>,
     decorated_corners: DecoratedCorners,
     result: &mut Geometry<W::Id>,
 ) {
+    let decorated_corners = context.tiled_corners(id, decorated_corners);
     let nodes = context.nodes;
     let titlebar_height = context.titlebar_height;
 
@@ -898,6 +912,7 @@ fn assign<W: LayoutElement>(
             ),
             Layout::Tabbed | Layout::Stacked => assign_strip(
                 context,
+                assignment.id,
                 *layout,
                 children,
                 assignment.rect,
