@@ -27,8 +27,12 @@ pub(crate) struct Geometry<I> {
     pub uncovered_top_borders: HashMap<NodeId, Vec<Rectangle<f64, Logical>>>,
 }
 
+/// The share each child takes of its split, by split.
+pub(crate) type Shares = HashMap<NodeId, Vec<f64>>;
+
 struct AssignContext<'a, W: LayoutElement> {
     nodes: &'a HashMap<NodeId, Node<W>>,
+    shares: Option<&'a Shares>,
     gaps: f64,
     titlebar_height: f64,
     fullscreen: &'a HashSet<NodeId>,
@@ -57,6 +61,8 @@ struct Assignment {
 /// Everything one tree geometry pass reads, borrowed from the tree and its layout options.
 pub(crate) struct GeometryInput<'a, W: LayoutElement> {
     pub nodes: &'a HashMap<NodeId, Node<W>>,
+    /// Split shares to lay out instead of the nodes' own (`TilingTree::shown_geometry`).
+    pub shares: Option<&'a Shares>,
     pub root: NodeId,
     pub view_size: Size<f64, Logical>,
     pub parent_area: Rectangle<f64, Logical>,
@@ -86,6 +92,7 @@ pub(crate) fn compute<W: LayoutElement>(input: GeometryInput<'_, W>) -> Geometry
     let workspace_area = workspace_area(&input);
     let mut context = AssignContext {
         nodes: input.nodes,
+        shares: input.shares,
         gaps,
         titlebar_height: input.titlebar_height,
         fullscreen: &HashSet::new(),
@@ -880,7 +887,11 @@ fn assign<W: LayoutElement>(
                 LinearSplit {
                     layout: *layout,
                     children,
-                    percents: children.percents(),
+                    percents: context
+                        .shares
+                        .and_then(|shares| shares.get(&assignment.id))
+                        .filter(|shares| shares.len() == children.len())
+                        .map_or(children.percents(), Vec::as_slice),
                 },
                 assignment,
                 result,

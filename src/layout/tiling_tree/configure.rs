@@ -1,3 +1,5 @@
+use smithay::wayland::compositor::{Blocker as _, BlockerState};
+
 use super::*;
 
 impl<W: LayoutElement> TilingTree<W> {
@@ -160,6 +162,19 @@ impl<W: LayoutElement> TilingTree<W> {
     }
 
     pub(super) fn compute_geometry(&self) -> geometry::Geometry<W::Id> {
+        self.compute_geometry_with(None)
+    }
+
+    /// The geometry on screen: during a resize, the one the clients last committed for rather
+    /// than the one they were just asked for. See [`HeldResize`].
+    pub(super) fn shown_geometry(&self) -> geometry::Geometry<W::Id> {
+        self.compute_geometry_with(self.held_resize.as_ref().map(|held| &held.shown))
+    }
+
+    fn compute_geometry_with(
+        &self,
+        shares: Option<&geometry::Shares>,
+    ) -> geometry::Geometry<W::Id> {
         let excluded = self.split_excluded();
         // A floating group whose global fullscreen a detach orphaned is
         // arranged at its own box (`arrange_floating`,
@@ -172,6 +187,7 @@ impl<W: LayoutElement> TilingTree<W> {
         let visible_leaves = self.visible_leaves();
         geometry::compute(geometry::GeometryInput {
             nodes: &self.nodes,
+            shares,
             root: self.root,
             view_size: self.view_size,
             parent_area: self.parent_area,
@@ -283,6 +299,79 @@ impl<W: LayoutElement> TilingTree<W> {
         }
     }
 
+    pub(super) fn shares(&self) -> geometry::Shares {
+        self.nodes
+            .iter()
+            .filter_map(|(id, node)| match &node.value {
+                TreeNode::Split { children, .. } => Some((*id, children.percents().to_vec())),
+                TreeNode::Leaf { .. } => None,
+            })
+            .collect()
+    }
+
+    /// Requests the sizes of a resize that changed the shares from `old`, and keeps showing
+    /// `old` until the clients have caught up.
+    pub(super) fn request_resized_window_sizes(&mut self, old: geometry::Shares) {
+        if self.options.disable_transactions
+            || self.options.disable_resize_throttling
+            || self.fullscreen_node().is_some()
+        {
+            self.request_window_sizes();
+            return;
+        }
+        let (shown, since) = match self.held_resize.take() {
+            // One transaction at a time: `settle_resize` requests the latest sizes when this
+            // one completes.
+            Some(held) if held.configured => {
+                self.held_resize = Some(held);
+                return;
+            }
+            Some(held) => (held.shown, held.since),
+            None => (old, self.clock.now_unadjusted()),
+        };
+        let transaction = Transaction::new();
+        let blocker = transaction.blocker();
+        self.request_window_sizes_with(Some(transaction), false);
+        self.held_resize = Some(HeldResize {
+            shown,
+            requested: self.shares(),
+            blocker,
+            configured: false,
+            since,
+        });
+        self.clip_tiles_to_shown();
+        self.settle_resize();
+    }
+
+    /// Shows the requested geometry of a resize once every client has committed for it, or has
+    /// had its time, then requests whatever the resize has moved on to since.
+    pub(super) fn settle_resize(&mut self) {
+        // Real time: the animation speed has no say in how long a client may take.
+        let now = self.clock.now_unadjusted();
+        let Some(held) = self.held_resize.take_if(|held| {
+            matches!(held.blocker.state(), BlockerState::Released)
+                || now.saturating_sub(held.since) >= HELD_RESIZE_LIMIT
+        }) else {
+            return;
+        };
+        if held.requested == self.shares() {
+            self.clip_tiles_to_shown();
+        } else {
+            self.request_resized_window_sizes(held.requested);
+        }
+    }
+
+    fn clip_tiles_to_shown(&mut self) {
+        let geometries = self.shown_geometry();
+        for (id, node) in &mut self.nodes {
+            if let (TreeNode::Leaf { tile }, Some(rect)) =
+                (&mut node.value, geometries.leaf_boxes.get(id))
+            {
+                tile.update_tiled_slot(rect.size);
+            }
+        }
+    }
+
     pub(super) fn request_window_sizes(&mut self) {
         self.request_window_sizes_with(None, false);
     }
@@ -292,6 +381,8 @@ impl<W: LayoutElement> TilingTree<W> {
         transaction: Option<Transaction>,
         animate: bool,
     ) {
+        // Anything but a resize shows its new geometry at once.
+        self.held_resize = None;
         // Under a workspace fullscreen container `arrange_workspace` arranges
         // only that container (sway/tree/arrange.c:310-316), so a wrapper a
         // failed move left unarranged keeps its empty box.
@@ -317,7 +408,12 @@ impl<W: LayoutElement> TilingTree<W> {
         let geometries = self.compute_geometry();
         for (id, node) in &mut self.nodes {
             if let TreeNode::Leaf { tile } = &mut node.value {
-                let transaction = transaction.clone();
+                // A hidden view is configured but not waited for, so a stuck background tab
+                // does not hold up what is on screen (`transaction_commit`,
+                // sway/desktop/transaction.c:853-862).
+                let transaction = transaction
+                    .clone()
+                    .filter(|_| geometries.visible_leaves.contains(id));
                 if let Some(rect) = geometries.leaf_boxes.get(id) {
                     geometries.apply_tile_decorations(*id, tile);
                     let mode = self.pending_modes.get(id).copied().unwrap_or_default();
