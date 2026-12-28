@@ -83,8 +83,8 @@ mod touch;
 
 #[cfg(test)]
 pub(crate) use keyboard_bindings::hardcoded_overview_bind;
-pub(crate) use keyboard_bindings::PointerBindModifiers;
 use keyboard_bindings::*;
+pub(crate) use keyboard_bindings::{resolve_mod, PointerBindModifiers};
 pub use libinput::apply_libinput_settings;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]

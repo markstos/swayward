@@ -285,6 +285,18 @@ pub(super) fn trigger_matches_keysym(trigger: Trigger, key: Keysym, mod_key: Mod
     }
 }
 
+/// Name both `Mod` and the modifier it stands for when either is present, so
+/// `Mod+a` and `Super+a` compare equal while `Mod` is Super. With no mod key,
+/// `Mod` stays distinct from every real modifier.
+pub(crate) fn resolve_mod(mut modifiers: Modifiers, mod_key: ModKey) -> Modifiers {
+    if modifiers.contains(Modifiers::COMPOSITOR) {
+        modifiers |= mod_key.to_modifiers();
+    } else if mod_key.is_pressed(modifiers) {
+        modifiers |= Modifiers::COMPOSITOR;
+    }
+    modifiers
+}
+
 pub(super) fn find_configured_bind_with_context<'a>(
     bindings: impl IntoIterator<Item = &'a Bind> + Clone,
     mod_key: ModKey,
@@ -338,12 +350,7 @@ pub(super) fn find_configured_bind_with_context<'a>(
                 if mod_key.is_pressed(modifiers) {
                     modifiers |= Modifiers::COMPOSITOR;
                 }
-                if bind_modifiers.contains(Modifiers::COMPOSITOR) {
-                    bind_modifiers |= mod_key.to_modifiers();
-                } else if mod_key != ModKey::None && bind_modifiers.contains(mod_key.to_modifiers())
-                {
-                    bind_modifiers |= Modifiers::COMPOSITOR;
-                }
+                bind_modifiers = resolve_mod(bind_modifiers, mod_key);
             }
 
             if bind.key.trigger.is_modifier() {
