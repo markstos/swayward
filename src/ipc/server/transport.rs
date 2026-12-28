@@ -18,6 +18,7 @@ struct EventStreamClient {
     pub(super) subscriptions: HashSet<String>,
     /// Shared with this client's [`EventStreamSender::tick`].
     pub(super) tick: Rc<Cell<bool>>,
+    pub(super) stall: StallTimer,
     pub(super) ctx: ClientCtx,
 }
 
@@ -119,6 +120,10 @@ pub(super) fn on_new_ipc_client(state: &mut State, stream: UnixStream) {
         next_event_stream_id: server.next_event_stream_id.clone(),
         commands: server.commands.clone(),
     };
+    let stall = StallTimer::new(
+        state.swayward.event_loop.clone(),
+        state.swayward.config.clone(),
+    );
     let stream = match state.swayward.event_loop.adapt_io(stream) {
         Ok(stream) => stream,
         Err(err) => {
@@ -127,7 +132,7 @@ pub(super) fn on_new_ipc_client(state: &mut State, stream: UnixStream) {
         }
     };
     let future = async move {
-        if let Err(err) = handle_client(ctx, stream).await {
+        if let Err(err) = handle_client(ctx, stream, stall).await {
             warn!("error handling IPC client: {err:?}");
         }
     };
@@ -139,6 +144,7 @@ pub(super) fn on_new_ipc_client(state: &mut State, stream: UnixStream) {
 pub(super) async fn handle_client(
     ctx: ClientCtx,
     stream: Async<'static, UnixStream>,
+    mut stall: StallTimer,
 ) -> anyhow::Result<()> {
     let (mut read, mut write) = stream.split();
     loop {
@@ -156,8 +162,11 @@ pub(super) async fn handle_client(
         if frame.msg_type == Some(MessageType::Subscribe) {
             let Subscriptions { applied, valid } = parse_subscriptions(&frame.payload);
             if !valid && applied.is_empty() {
-                write
-                    .write_all(&encode(MessageType::Subscribe, subscribe_reply(valid))?)
+                stall
+                    .write_all(
+                        &mut write,
+                        &encode(MessageType::Subscribe, subscribe_reply(valid))?,
+                    )
                     .await
                     .context("error writing IPC reply")?;
                 continue;
@@ -184,8 +193,8 @@ pub(super) async fn handle_client(
                 event_streams: ctx.event_streams.clone(),
             };
             for message in subscribe_messages(&subscriptions, valid)? {
-                write
-                    .write_all(&message)
+                stall
+                    .write_all(&mut write, &message)
                     .await
                     .context("error writing IPC reply")?;
             }
@@ -197,17 +206,18 @@ pub(super) async fn handle_client(
                 write: Box::new(write),
                 subscriptions: subscriptions.into_iter().collect(),
                 tick,
+                stall,
                 ctx: ctx.clone(),
             })
             .await;
         }
 
         let reply = request_reply(&ctx, &frame).await;
-        write
-            .write_all(&swayward_ipc::wire::encode_raw_bytes(
-                frame.raw_type,
-                &reply,
-            )?)
+        stall
+            .write_all(
+                &mut write,
+                &swayward_ipc::wire::encode_raw_bytes(frame.raw_type, &reply)?,
+            )
             .await
             .context("error writing IPC reply")?;
     }
@@ -379,6 +389,7 @@ async fn handle_event_stream_client(client: EventStreamClient) -> anyhow::Result
         mut write,
         mut subscriptions,
         tick,
+        mut stall,
         ctx,
     } = client;
     let query_state = ctx.query_state.clone();
@@ -397,7 +408,7 @@ async fn handle_event_stream_client(client: EventStreamClient) -> anyhow::Result
         let write_ready = if write_buffer.is_empty() {
             futures_util::future::Either::Left(futures_util::future::pending())
         } else {
-            futures_util::future::Either::Right(write.write(&write_buffer))
+            futures_util::future::Either::Right(stall.write(&mut write, &write_buffer))
         };
         let input = select_biased! {
             _ = disconnect.recv().fuse() => return Ok(()),
